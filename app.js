@@ -2,7 +2,7 @@ import { Renderer, compilePreset, IDENTITY } from "./renderer.js";
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  start: $("start"), editor: $("editor"), file: $("file"), back: $("back"), save: $("save"),
+  start: $("start"), editor: $("editor"), file: $("file"), back: $("back"), save: $("save"), fav: $("fav"),
   name: $("presetName"), cat: $("presetCat"), stage: $("stage"), view: $("view"), flash: $("flash"),
   strength: $("strength"), strengthOut: $("strengthOut"), tabs: $("tabs"), strip: $("strip"),
   toast: $("toast"), busy: $("busy"), busyText: $("busyText"),
@@ -11,10 +11,14 @@ const els = {
 const THUMB_PX = 152; // thumbnails are drawn at 2x their 76 px CSS size
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+const FAV = "fav";   // the Favourites tab's id; the other tabs are category numbers
+const FAV_KEY = "filmdrop.favourites";
+
 const state = {
   data: null,
   index: -1,          // -1 = Original, else index into data.presets
   tab: 0,
+  favs: loadFavs(),   // preset names, in the order they were starred
   strength: 1,
   image: null,        // decoded full-size photo
   fileName: "photo",
@@ -22,6 +26,7 @@ const state = {
   thumbJob: 0,
   pendingShare: null, // a saved file waiting for a second tap (iOS share needs a fresh tap)
 };
+if (state.favs.size) state.tab = FAV; // open on your favourites once you have some
 
 let view, thumbs;
 try {
@@ -88,26 +93,89 @@ els.back.addEventListener("click", () => {
   els.save.textContent = "Save";
 });
 
+// ---------- favourites ----------
+function loadFavs() {
+  try { return new Set(JSON.parse(localStorage.getItem(FAV_KEY)) || []); } catch { return new Set(); }
+}
+
+function saveFavs() {
+  try { localStorage.setItem(FAV_KEY, JSON.stringify([...state.favs])); } catch { /* private mode: keep for this visit */ }
+}
+
+function isFav(i) {
+  return i >= 0 && state.favs.has(state.data.presets[i].n);
+}
+
+function favIndices() {
+  const byName = new Map(state.data.presets.map((p, i) => [p.n, i]));
+  return [...state.favs].map((n) => byName.get(n)).filter((i) => i !== undefined);
+}
+
+function markFavButton() {
+  const on = isFav(state.index);
+  els.fav.disabled = state.index < 0;
+  els.fav.setAttribute("aria-pressed", String(on));
+  els.fav.setAttribute("aria-label", on ? "Remove from favourites" : "Add to favourites");
+}
+
+els.fav.addEventListener("click", () => {
+  if (state.index < 0) return;
+  const name = state.data.presets[state.index].n;
+  const adding = !state.favs.has(name);
+  if (adding) state.favs.add(name); else state.favs.delete(name);
+  saveFavs();
+  markFavButton();
+  markTabs(false);
+  els.fav.classList.remove("pop");
+  void els.fav.offsetWidth; // restart the animation
+  if (adding) els.fav.classList.add("pop");
+  if (state.tab === FAV) buildStrip();
+  else {
+    const t = els.strip.querySelector(`[data-i="${state.index}"]`);
+    if (t) setStar(t, adding);
+  }
+  toast(adding ? "Added to Favourites" : "Removed from Favourites");
+});
+
+function setStar(thumb, on) {
+  thumb.querySelector(".star")?.remove();
+  if (!on) return;
+  const s = document.createElement("span");
+  s.className = "star";
+  s.setAttribute("aria-hidden", "true");
+  s.textContent = "★";
+  thumb.prepend(s);
+}
+
 // ---------- tabs and thumbnails ----------
+function tabIds() {
+  return [FAV, ...state.data.categories.map((_, i) => i)];
+}
+
 function buildTabs() {
   els.tabs.innerHTML = "";
-  state.data.categories.forEach((c, i) => {
+  for (const id of tabIds()) {
     const b = document.createElement("button");
     b.className = "tab";
     b.role = "tab";
-    b.textContent = c.label;
-    b.setAttribute("aria-selected", String(i === state.tab));
-    b.addEventListener("click", () => { state.tab = i; markTabs(); buildStrip(); });
+    b.dataset.tab = id;
+    b.addEventListener("click", () => { state.tab = id; markTabs(); buildStrip(); });
     els.tabs.append(b);
-  });
+  }
+  markTabs(false);
 }
 
-function markTabs() {
-  [...els.tabs.children].forEach((b, i) => b.setAttribute("aria-selected", String(i === state.tab)));
-  els.tabs.children[state.tab]?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+function markTabs(scroll = true) {
+  for (const b of els.tabs.children) {
+    const id = b.dataset.tab === FAV ? FAV : +b.dataset.tab;
+    b.textContent = id === FAV ? `★ Favourites${state.favs.size ? ` ${state.favs.size}` : ""}` : state.data.categories[id].label;
+    b.setAttribute("aria-selected", String(id === state.tab));
+    if (scroll && id === state.tab) b.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  }
 }
 
 function presetsInTab(t) {
+  if (t === FAV) return favIndices();
   const out = [];
   state.data.presets.forEach((p, i) => { if (p.c === t) out.push(i); });
   return out;
@@ -129,9 +197,16 @@ function buildStrip() {
     const label = document.createElement("span");
     label.textContent = i < 0 ? "Original" : shortName(state.data.presets[i].n);
     b.append(c, label);
+    setStar(b, isFav(i));
     b.addEventListener("click", () => select(i));
     els.strip.append(b);
     queue.push([i, c]);
+  }
+  if (state.tab === FAV && items.length === 1) {
+    const e = document.createElement("p");
+    e.className = "empty";
+    e.textContent = "No favourites yet. Tap ☆ at the top on any preset to keep it here.";
+    els.strip.append(e);
   }
   scrollThumbIntoView(false);
   // Draw a few thumbnails per frame so the strip appears without freezing the page.
@@ -171,7 +246,9 @@ function select(i, { quiet = false, rebuild = false } = {}) {
   const p = i >= 0 ? state.data.presets[i] : null;
   els.name.textContent = p ? p.n : "Original";
   els.cat.textContent = p ? state.data.categories[p.c].label : "";
-  if (p && p.c !== state.tab) { state.tab = p.c; markTabs(); rebuild = true; }
+  const inTab = state.tab === FAV ? i < 0 || isFav(i) : !p || p.c === state.tab;
+  if (!inTab) { state.tab = p.c; markTabs(); rebuild = true; }
+  markFavButton();
   if (rebuild) buildStrip();
   else {
     for (const b of els.strip.children) b.setAttribute("aria-selected", String(+b.dataset.i === i));
@@ -192,6 +269,12 @@ function draw() {
 }
 
 function step(dir) {
+  if (state.tab === FAV && state.favs.size) {
+    // On the Favourites tab, swiping cycles through Original and the favourites only.
+    const order = [-1, ...favIndices()];
+    const at = Math.max(0, order.indexOf(state.index));
+    return select(order[(at + dir + order.length) % order.length]);
+  }
   const n = state.data.presets.length;
   // Order: Original, then every preset in tab order; wraps at both ends.
   let i = state.index + dir;
