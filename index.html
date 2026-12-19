@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0d0d0f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FilmDrop">
+  <meta name="description" content="451 film-emulation presets for your phone photos. Swipe to try them, save in one tap.">
+  <title>FilmDrop</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="start" class="screen">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <h1>FilmDrop</h1>
+      <p>451 film looks. Swipe, pick, save.</p>
+    </div>
+    <label class="pick">
+      <input id="file" type="file" accept="image/*">
+      <span>Choose a photo</span>
+    </label>
+    <p class="fine">Photos stay on your phone. Nothing is uploaded.</p>
+    <p class="fine credits">Presets: <a href="https://github.com/peva3/EmulsionPresets" target="_blank" rel="noopener">EmulsionPresets</a> (MIT)</p>
+  </main>
+
+  <main id="editor" class="screen" hidden>
+    <header class="bar">
+      <button id="back" class="icon-btn" aria-label="Choose another photo">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="title">
+        <div id="presetName">Original</div>
+        <div id="presetCat" class="sub"></div>
+      </div>
+      <button id="save" class="save-btn">Save</button>
+    </header>
+
+    <section id="stage" class="stage" aria-label="Photo preview. Swipe left or right to change preset.">
+      <canvas id="view"></canvas>
+      <div id="flash" class="flash" aria-live="polite"></div>
+    </section>
+
+    <section class="controls">
+      <div class="strength">
+        <label for="strength">Strength</label>
+        <input id="strength" type="range" min="0" max="100" value="100">
+        <output id="strengthOut">100</output>
+      </div>
+      <nav id="tabs" class="tabs" role="tablist"></nav>
+      <div id="strip" class="strip" role="listbox" aria-label="Presets"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <div id="busy" class="busy" hidden><div class="spinner"></div><span id="busyText">Working…</span></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
