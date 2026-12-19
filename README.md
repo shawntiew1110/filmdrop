@@ -9,6 +9,15 @@ Open it on your phone: **https://shawntiew1110.github.io/filmdrop/**
 
 Everything runs on the phone. Photos are never uploaded.
 
+## Using it
+
+- **Swipe** the photo left/right to change preset, or tap a thumbnail.
+- **Hold** the photo to see the original; let go to see the preset again.
+- **Search** (magnifier tab): type a film, brand or style, e.g. `portra 400`, `trix`, `70s`.
+- **☆** keeps a preset in the Favourites tab (stored on that phone only).
+- **Strength** fades the preset from 0 to 100%.
+- **Save** saves the photo full size. The **stacked-photos button** applies the current look and strength to up to 50 more photos and saves them all.
+
 ## How it works
 
 - `presets.json` is built from the Lightroom `.xmp` files in [EmulsionPresets](https://github.com/peva3/EmulsionPresets) by `tools/build-presets.mjs`.
