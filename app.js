@@ -593,5 +593,16 @@ function hideBusy() { els.busy.hidden = true; }
 function nextFrame() { return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); }
 
 if ("serviceWorker" in navigator && location.protocol === "https:") {
-  navigator.serviceWorker.register("sw.js");
+  const sw = navigator.serviceWorker;
+  const updating = !!sw.controller; // false on the very first visit
+  let picking = false;
+  els.file.addEventListener("click", () => { picking = true; });
+  sw.register("sw.js").then((reg) => {
+    // An installed app can stay open for days; look for a new version each time it comes back.
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
+  });
+  // A new version has arrived: switch to it now, unless a photo is being picked or edited.
+  sw.addEventListener("controllerchange", () => {
+    if (updating && !picking && els.editor.hidden) location.reload();
+  });
 }

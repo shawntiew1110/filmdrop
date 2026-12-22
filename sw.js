@@ -1,12 +1,15 @@
 // Offline cache for FilmDrop. Bump VERSION whenever any file below changes.
-const VERSION = "filmdrop-v5";
+const VERSION = "filmdrop-v6";
 const FILES = [
   "./", "index.html", "style.css", "app.js", "renderer.js", "presets.json", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // "reload" skips the browser's own cache; GitHub Pages lets that keep files for 10 minutes, so a new
+  // version could otherwise be filled with old files and stay that way.
+  const fresh = FILES.map((f) => new Request(f, { cache: "reload" }));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(fresh)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
