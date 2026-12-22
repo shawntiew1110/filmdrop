@@ -1,5 +1,5 @@
 // Offline cache for FilmDrop. Bump VERSION whenever any file below changes.
-const VERSION = "filmdrop-v3";
+const VERSION = "filmdrop-v4";
 const FILES = [
   "./", "index.html", "style.css", "app.js", "renderer.js", "presets.json", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",

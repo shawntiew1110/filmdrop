@@ -2,11 +2,11 @@ import { Renderer, compilePreset, IDENTITY } from "./renderer.js";
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  start: $("start"), editor: $("editor"), file: $("file"), back: $("back"), save: $("save"), fav: $("fav"),
+  start: $("start"), editor: $("editor"), file: $("file"), add: $("add"), save: $("save"), fav: $("fav"),
   name: $("presetName"), cat: $("presetCat"), stage: $("stage"), view: $("view"), flash: $("flash"),
   strength: $("strength"), strengthOut: $("strengthOut"), tabs: $("tabs"), strip: $("strip"),
   toast: $("toast"), busy: $("busy"), busyText: $("busyText"), busyCancel: $("busyCancel"),
-  batch: $("batch"), batchFiles: $("batchFiles"), holdLabel: $("holdLabel"),
+  pager: $("pager"), prevPhoto: $("prevPhoto"), nextPhoto: $("nextPhoto"), photoCount: $("photoCount"), holdLabel: $("holdLabel"),
   searchRow: $("searchRow"), search: $("search"), searchClose: $("searchClose"),
 };
 
@@ -17,7 +17,8 @@ const FAV = "fav";   // the Favourites tab's id; the other tabs are category num
 const SEARCH = "search";
 const FAV_KEY = "filmdrop.favourites";
 const TIP_KEY = "filmdrop.holdTipShown";
-const BATCH_MAX = 50;
+const MAX_PHOTOS = 50;
+const PREPARE_MS = 700; // pause on a look this long and the full-size photo is made ready to save
 
 const state = {
   data: null,
@@ -25,11 +26,13 @@ const state = {
   tab: 0,
   favs: loadFavs(),   // preset names, in the order they were starred
   strength: 1,
-  image: null,        // decoded full-size photo
-  fileName: "photo",
+  photos: [],         // picked files; one look applies to all of them
+  photo: 0,           // which one is on screen
+  image: null,        // that photo, decoded full size
   compiled: new Map(),
   thumbJob: 0,
-  pendingShare: null, // saved files waiting for a second tap (iOS share needs a fresh tap)
+  ready: null,        // finished JPEGs for the current look; saving them again needs no work
+  making: null,       // promise for the finished JPEG being made in the background
   query: "",
   tabBeforeSearch: 0,
   holding: false,
@@ -70,24 +73,27 @@ function loadImage(file) {
 }
 
 els.file.addEventListener("change", async () => {
-  const file = els.file.files?.[0];
-  if (!file) return;
-  showBusy("Opening photo…");
+  let files = [...(els.file.files || [])];
+  els.file.value = "";
+  if (!files.length) return;
+  const tooMany = files.length > MAX_PHOTOS;
+  files = files.slice(0, MAX_PHOTOS);
+  showBusy("Opening…");
   try {
-    const [img] = await Promise.all([loadImage(file), dataReady]);
-    if (state.image?.src) URL.revokeObjectURL(state.image.src);
-    state.image = img;
-    state.fileName = file.name.replace(/\.[^.]+$/, "") || "photo";
+    let img, error;
+    while (files.length && !img) {
+      try { img = await loadImage(files[0]); } catch (e) { error = e; files.shift(); }
+    }
+    if (!img) throw error;
+    await dataReady;
+    state.photos = files;
     els.start.hidden = true;
     els.editor.hidden = false;
     await nextFrame();
-    const r = els.stage.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const edge = Math.max(1080, Math.min(2048, Math.ceil(Math.max(r.width, r.height) * dpr)));
-    view.setSource(img, edge);
-    thumbs.setSource(img, 200);
+    showPhoto(0, img);
     select(state.index, { quiet: true, rebuild: true });
-    if (!localStorage.getItem(TIP_KEY)) {
+    if (tooMany) toast(`Using the first ${MAX_PHOTOS} photos`);
+    else if (!localStorage.getItem(TIP_KEY)) {
       toast("Tip: hold the photo to see the original");
       try { localStorage.setItem(TIP_KEY, "1"); } catch { /* ignore */ }
     }
@@ -95,16 +101,40 @@ els.file.addEventListener("change", async () => {
     toast(e.message);
   } finally {
     hideBusy();
-    els.file.value = "";
   }
 });
 
-els.back.addEventListener("click", () => {
-  els.editor.hidden = true;
-  els.start.hidden = false;
-  closeSearch();
-  resetSaveButton();
-});
+function showPhoto(k, img) {
+  if (state.image) URL.revokeObjectURL(state.image.src);
+  state.image = img;
+  state.photo = k;
+  const r = els.stage.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const edge = Math.max(1080, Math.min(2048, Math.ceil(Math.max(r.width, r.height) * dpr)));
+  view.setSource(img, edge);
+  thumbs.setSource(img, 200);
+  els.pager.hidden = state.photos.length < 2;
+  els.photoCount.textContent = `${k + 1} / ${state.photos.length}`;
+}
+
+async function turnPhoto(dir) {
+  const n = state.photos.length, k = (state.photo + dir + n) % n;
+  showBusy("Opening…");
+  try {
+    showPhoto(k, await loadImage(state.photos[k]));
+    buildStrip();
+    draw();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    hideBusy();
+  }
+}
+els.prevPhoto.addEventListener("click", () => turnPhoto(-1));
+els.nextPhoto.addEventListener("click", () => turnPhoto(1));
+els.pager.addEventListener("pointerdown", (e) => e.stopPropagation()); // not a preset swipe
+
+els.add.addEventListener("click", () => els.file.click());
 
 // ---------- favourites ----------
 function loadFavs() {
@@ -279,7 +309,7 @@ function scrollThumbIntoView(smooth = true) {
 // ---------- selection ----------
 function select(i, { quiet = false, rebuild = false } = {}) {
   state.index = i;
-  resetSaveButton();
+  lookChanged();
   const p = i >= 0 ? state.data.presets[i] : null;
   els.name.textContent = p ? p.n : "Original";
   els.cat.textContent = p ? state.data.categories[p.c].label : "";
@@ -327,7 +357,7 @@ function step(dir) {
 els.strength.addEventListener("input", () => {
   state.strength = els.strength.value / 100;
   els.strengthOut.textContent = els.strength.value;
-  resetSaveButton();
+  lookChanged();
   draw();
 });
 
@@ -425,23 +455,105 @@ async function develop(renderer, img, baseName) {
   return new File([blob], `${baseName}_${presetSlug()}.jpg`, { type: "image/jpeg" });
 }
 
-function resetSaveButton() {
-  state.pendingShare = null;
-  els.save.textContent = "Save";
+function saveLabel() {
+  const n = state.photos.length;
+  return n > 1 ? `Save ${n} photos` : "Save";
 }
+
+// The finished JPEGs no longer match the screen. With one photo, make the new one during the next pause,
+// so that Save can open the iPhone share sheet at once (iOS only allows that right after a tap).
+let prepareTimer;
+function lookChanged() {
+  state.ready = null;
+  state.making = null;
+  els.save.textContent = saveLabel();
+  clearTimeout(prepareTimer);
+  if (state.photos.length === 1) prepareTimer = setTimeout(prepare, PREPARE_MS);
+}
+
+function prepare() {
+  clearTimeout(prepareTimer);
+  if (state.ready || state.making) return state.making;
+  if (touch) { prepareTimer = setTimeout(prepare, PREPARE_MS); return null; } // don't stutter mid-swipe
+  const job = makeOne().then(
+    (files) => { if (state.making === job) { state.ready = files; state.making = null; } return files; },
+    (e) => { if (state.making === job) state.making = null; throw e; });
+  job.catch(() => {}); // Save tries again and reports it
+  state.making = job;
+  return job;
+}
+
+const baseName = (file) => file.name.replace(/\.[^.]+$/, "") || "photo";
+
+async function makeOne() {
+  const r = new Renderer(document.createElement("canvas"), { preserve: true });
+  try { return [await develop(r, state.image, baseName(state.photos[0]))]; } finally { r.dispose(); }
+}
+
+async function makeAll() {
+  const done = [], failed = [], total = state.photos.length;
+  state.cancelBatch = false;
+  els.busyCancel.hidden = false;
+  const r = new Renderer(document.createElement("canvas"), { preserve: true });
+  try {
+    for (const [k, file] of state.photos.entries()) {
+      if (state.cancelBatch) break;
+      showBusy(`Photo ${k + 1} of ${total}…`);
+      await nextFrame();
+      let img;
+      try {
+        img = await loadImage(file);
+        done.push(await develop(r, img, baseName(file)));
+      } catch {
+        failed.push(file.name);
+      } finally {
+        if (img) URL.revokeObjectURL(img.src);
+      }
+    }
+  } finally {
+    r.dispose();
+    els.busyCancel.hidden = true;
+  }
+  if (state.cancelBatch) { toast("Cancelled"); return null; }
+  if (!done.length) throw new Error("None of the photos could be saved");
+  if (failed.length) toast(`${failed.length} photo${failed.length > 1 ? "s" : ""} couldn't be opened`);
+  return done;
+}
+
+els.save.addEventListener("click", async () => {
+  if (!state.image) return;
+  els.save.disabled = true;
+  try {
+    if (!state.ready) {
+      showBusy("Saving…");
+      await nextFrame();
+      state.ready = await (state.photos.length > 1 ? makeAll() : prepare() || makeOne());
+      hideBusy();
+    }
+    if (state.ready) await deliver(state.ready);
+  } catch (e) {
+    toast(e.message || "Save failed");
+  } finally {
+    hideBusy();
+    els.save.disabled = false;
+  }
+});
+
+els.busyCancel.addEventListener("click", () => {
+  state.cancelBatch = true;
+  els.busyText.textContent = "Stopping…";
+});
 
 // iPhone: share sheet (Save Image / Save N Images). Elsewhere: download to the Downloads folder.
 async function deliver(files) {
   if (isIOS && navigator.canShare?.({ files })) {
     try {
       await navigator.share({ files });
+      els.save.textContent = saveLabel();
     } catch (e) {
-      if (e.name === "NotAllowedError") {
-        // The tap that started the save has expired; ask for one more.
-        state.pendingShare = files;
-        els.save.textContent = files.length > 1 ? `Share ${files.length}` : "Share";
-        toast(files.length > 1 ? `Ready. Tap Share ${files.length}, then Save ${files.length} Images.` : "Ready. Tap Share, then Save Image.");
-      }
+      // The tap that started a long save has expired; ask for one more.
+      if (e.name === "NotAllowedError") els.save.textContent = "Ready. Tap to save";
+      else if (e.name !== "AbortError") throw e; // AbortError: the share sheet was closed
     }
     return;
   }
@@ -450,91 +562,6 @@ async function deliver(files) {
     if (k < files.length - 1) await new Promise((r) => setTimeout(r, 400)); // browsers drop rapid back-to-back downloads
   }
   toast(files.length > 1 ? `Saved ${files.length} photos to Downloads` : "Saved to Downloads");
-}
-
-els.save.addEventListener("click", async () => {
-  if (state.pendingShare) {
-    const f = state.pendingShare;
-    resetSaveButton();
-    return shareFiles(f);
-  }
-  if (!state.image) return;
-  els.save.disabled = true;
-  showBusy("Developing full size…");
-  let r;
-  try {
-    await nextFrame();
-    r = new Renderer(document.createElement("canvas"), { preserve: true });
-    const file = await develop(r, state.image, state.fileName);
-    r.dispose(); r = null;
-    hideBusy();
-    await deliver([file]);
-  } catch (e) {
-    toast(e.message || "Save failed");
-  } finally {
-    r?.dispose();
-    hideBusy();
-    els.save.disabled = false;
-  }
-});
-
-// ---------- batch ----------
-els.batch.addEventListener("click", () => {
-  if (!state.image) return;
-  resetSaveButton();
-  els.batchFiles.click();
-});
-
-els.batchFiles.addEventListener("change", async () => {
-  let files = [...(els.batchFiles.files || [])];
-  els.batchFiles.value = "";
-  if (!files.length) return;
-  if (files.length > BATCH_MAX) {
-    toast(`Doing the first ${BATCH_MAX} photos`);
-    files = files.slice(0, BATCH_MAX);
-  }
-  const look = state.index < 0 ? "Original" : state.data.presets[state.index].n;
-  state.cancelBatch = false;
-  els.busyCancel.hidden = false;
-  els.save.disabled = els.batch.disabled = true;
-  const done = [], failed = [];
-  let r;
-  try {
-    r = new Renderer(document.createElement("canvas"), { preserve: true });
-    for (const [k, file] of files.entries()) {
-      if (state.cancelBatch) break;
-      showBusy(`${look}: photo ${k + 1} of ${files.length}…`);
-      await nextFrame();
-      let img;
-      try {
-        img = await loadImage(file);
-        done.push(await develop(r, img, file.name.replace(/\.[^.]+$/, "") || `photo-${k + 1}`));
-      } catch {
-        failed.push(file.name);
-      } finally {
-        if (img) URL.revokeObjectURL(img.src);
-      }
-    }
-  } catch (e) {
-    toast(e.message || "Batch failed");
-  } finally {
-    r?.dispose();
-    hideBusy();
-    els.busyCancel.hidden = true;
-    els.save.disabled = els.batch.disabled = false;
-  }
-  if (done.length) await deliver(done);
-  if (failed.length) setTimeout(() => toast(`${failed.length} photo${failed.length > 1 ? "s" : ""} couldn't be opened`), done.length ? 2800 : 0);
-  else if (!done.length && state.cancelBatch) toast("Cancelled");
-});
-
-els.busyCancel.addEventListener("click", () => {
-  state.cancelBatch = true;
-  els.busyText.textContent = "Stopping after this photo…";
-});
-
-async function shareFiles(files) {
-  try { await navigator.share({ files }); } catch { /* user cancelled */ }
 }
 
 function download(file) {

@@ -23,8 +23,8 @@
       <p>451 film looks. Swipe, pick, save.</p>
     </div>
     <label class="pick">
-      <input id="file" type="file" accept="image/*">
-      <span>Choose a photo</span>
+      <input id="file" type="file" accept="image/*" multiple>
+      <span>Choose photos</span>
     </label>
     <p class="fine">Photos stay on your phone. Nothing is uploaded.</p>
     <p class="fine credits">Presets: <a href="https://github.com/peva3/EmulsionPresets" target="_blank" rel="noopener">EmulsionPresets</a> (MIT)</p>
@@ -32,8 +32,8 @@
 
   <main id="editor" class="screen" hidden>
     <header class="bar">
-      <button id="back" class="icon-btn" aria-label="Choose another photo">
-        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <button id="add" class="icon-btn" aria-label="Choose other photos">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5.5"/><path d="M4.5 17l4.5-4.5 3 3 2-2 5.5 5.5"/><path d="M18 3v6M15 6h6"/></svg>
       </button>
       <div class="title">
         <div id="presetName">Original</div>
@@ -42,17 +42,17 @@
       <button id="fav" class="icon-btn fav-btn" aria-label="Add to favourites" aria-pressed="false" disabled>
         <svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </button>
-      <button id="batch" class="icon-btn" aria-label="Use this look on more photos">
-        <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="7.5" y="7.5" width="12" height="12" rx="2"/><path d="M4.5 15.5v-9a2 2 0 0 1 2-2h9"/><path d="M13.5 10.5v6M10.5 13.5h6" stroke-linecap="round"/></svg>
-      </button>
-      <input id="batchFiles" type="file" accept="image/*" multiple hidden>
-      <button id="save" class="save-btn">Save</button>
     </header>
 
     <section id="stage" class="stage" aria-label="Photo preview. Swipe left or right to change preset.">
       <canvas id="view"></canvas>
       <div id="flash" class="flash" aria-live="polite"></div>
       <div id="holdLabel" class="hold-label" hidden>Original</div>
+      <div id="pager" class="pager" hidden>
+        <button id="prevPhoto" aria-label="Previous photo">‹</button>
+        <span id="photoCount"></span>
+        <button id="nextPhoto" aria-label="Next photo">›</button>
+      </div>
     </section>
 
     <section class="controls">
@@ -67,6 +67,7 @@
       </div>
       <nav id="tabs" class="tabs" role="tablist"></nav>
       <div id="strip" class="strip" role="listbox" aria-label="Presets"></div>
+      <button id="save" class="save-btn">Save</button>
     </section>
   </main>
 

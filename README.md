@@ -1,6 +1,6 @@
 # FilmDrop
 
-451 film-emulation presets for your phone photos. Pick a photo, swipe through film looks like a camera filter, set the strength, and save.
+451 film-emulation presets for your phone photos. Pick one photo or many, swipe through film looks like a camera filter, set the strength, and save.
 
 Open it on your phone: **https://shawntiew1110.github.io/filmdrop/**
 
@@ -16,7 +16,8 @@ Everything runs on the phone. Photos are never uploaded.
 - **Search** (magnifier tab): type a film, brand or style, e.g. `portra 400`, `trix`, `70s`.
 - **☆** keeps a preset in the Favourites tab (stored on that phone only).
 - **Strength** fades the preset from 0 to 100%.
-- **Save** saves the photo full size. The **stacked-photos button** applies the current look and strength to up to 50 more photos and saves them all.
+- **Several photos:** pick up to 50 at once. The look applies to all of them; use ‹ › to check each one.
+- **Save** saves every picked photo, up to 16 megapixels each.
 
 ## How it works
 
